@@ -58,7 +58,7 @@
   <div class="pmsg" id="pmsg"></div>
 </section>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
-<script>
+﻿<script>
 const CHANNEL = 'magicaldota';
 const API = 'https://kick.com/api/v2/channels/' + CHANNEL + '/videos';
 const PLAYBACK = 'https://bingo-results.stas-15.workers.dev/playback';
@@ -73,7 +73,6 @@ function fmtDate(created) {
   return p(d.getUTCDate()) + '.' + p(d.getUTCMonth() + 1) + '.' + d.getUTCFullYear() +
          ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
 }
-
 function fmtDur(ms) {
   const m = Math.floor((ms || 0) / 60000);
   const h = Math.floor(m / 60), mm = m % 60;
@@ -87,7 +86,9 @@ const video = document.getElementById('pvideo');
 const msgEl = document.getElementById('pmsg');
 const titleEl = document.getElementById('ptitle');
 const kickEl = document.getElementById('pkick');
-let VODS = [], hls = null;
+let VODS = [], hls = null, firstLoad = true, refreshTimer = null;
+
+function setHint(text) { hintEl.textContent = text; }
 
 function clearPlayer() {
   if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
@@ -96,15 +97,100 @@ function clearPlayer() {
   video.load();
   msgEl.innerHTML = '';
 }
-
 function showList() {
   clearPlayer();
   document.body.classList.remove('playing');
   playerEl.classList.remove('show');
   history.replaceState(null, '', location.pathname + location.search);
 }
-
 function setMsg(html) { msgEl.innerHTML = html; }
+
+async function fetchVods() {
+  const res = await fetch(STREAM + encodeURIComponent(API), { headers: { 'accept': 'application/json' } });
+  if (!res.ok) throw new Error('API ' + res.status);
+  const data = await res.json();
+  const seen = new Set();
+  return (Array.isArray(data) ? data : [])
+    .map(v => ({
+      uuid: (v.video && v.video.uuid) || v.uuid || '',
+      title: (v.session_title || '').replace(/\s+/g, ' ').trim() || 'Эфир',
+      date: fmtDate(v.created_at || ''),
+      dur: fmtDur(v.duration),
+      ts: Date.parse((v.created_at || '').replace(' ', 'T') + 'Z') || 0
+    }))
+    .filter(v => v.uuid && !seen.has(v.uuid) && seen.add(v.uuid))
+    .sort((a, b) => b.ts - a.ts);
+}
+
+// доступность: Kick удаляет VOD примерно через 3 суток (404 = удалён)
+const AVAIL_KEY = 'magicaldota_arch_avail_v2';
+let avail = {};
+try { avail = JSON.parse(localStorage.getItem(AVAIL_KEY) || '{}'); } catch (e) {}
+const AVAIL_TTL_OK = 10 * 60 * 1000;
+const AVAIL_TTL_ERR = 60 * 1000;
+
+function setGone(uuid, gone, err) {
+  const el = [...listEl.children].find(x => x.dataset.uuid === uuid);
+  if (!el) return;
+  el.classList.toggle('gone', gone);
+  if (gone) {
+    const m = el.querySelector('.m');
+    if (m) m.textContent = /404/.test(String(err || '')) ? 'недоступно — Kick удалил запись'
+                                                         : 'недоступно сейчас';
+  }
+}
+
+async function markAvailability() {
+  const now = Date.now();
+  VODS.forEach(v => {
+    const a = avail[v.uuid];
+    if (a && a.gone) setGone(v.uuid, true, a.err);
+  });
+  const todo = VODS.filter(v => {
+    const a = avail[v.uuid];
+    if (!a) return true;
+    if (a.gone) return false;
+    return now - a.ts > (a.ok ? AVAIL_TTL_OK : AVAIL_TTL_ERR);
+  });
+  let i = 0;
+  async function one() {
+    while (i < todo.length) {
+      const v = todo[i++];
+      try {
+        const r = await fetch(PLAYBACK + '?id=' + encodeURIComponent(v.uuid));
+        const d = await r.json();
+        const err = (d && d.error) || '';
+        const ok = !!(r.ok && d.ok);
+        avail[v.uuid] = { ok: ok, gone: /404/.test(err), ts: Date.now(), err: err };
+        if (avail[v.uuid].gone) setGone(v.uuid, true, err);
+      } catch (e) {
+        avail[v.uuid] = { ok: false, gone: false, ts: Date.now(), err: 'network' };
+      }
+    }
+  }
+  await Promise.all([one(), one()]);
+  try { localStorage.setItem(AVAIL_KEY, JSON.stringify(avail)); } catch (e) {}
+  const goneCount = VODS.filter(v => avail[v.uuid] && avail[v.uuid].gone).length;
+  setHint('Эфиров в списке: ' + VODS.length + ' · удалено Kick: ' + goneCount +
+          ' · список обновляется автоматически');
+}
+
+function render() {
+  listEl.innerHTML = '';
+  if (!VODS.length) { setHint('Эфиров пока нет — загляни позже.'); return; }
+  setHint('Выбери дату эфира — откроется плеер. Серые карточки Kick уже удалил.');
+  VODS.forEach(v => {
+    const b = document.createElement('button');
+    b.className = 'vod';
+    b.dataset.uuid = v.uuid;
+    b.innerHTML = '<div class="d">' + v.date + '</div>' +
+                  '<div class="t">' + v.title + '</div>' +
+                  '<div class="m">' + v.dur + '</div>';
+    b.addEventListener('click', () => { if (!b.classList.contains('gone')) showPlayer(v.uuid); });
+    listEl.appendChild(b);
+  });
+  markAvailability();
+}
 
 async function showPlayer(id) {
   const v = VODS.find(x => x.uuid === id);
@@ -131,7 +217,7 @@ async function showPlayer(id) {
     avail[id] = { ok: false, gone: /404/.test(err), ts: Date.now(), err: err };
     if (/404/.test(err)) setGone(id, true, err);
     try { localStorage.setItem(AVAIL_KEY, JSON.stringify(avail)); } catch (e) {}
-    setMsg('Kick не отдал поток (' + (data && data.error ? data.error : res.status) + '). ' +
+    setMsg('Kick не отдал поток (' + (err || res.status) + '). ' +
            '<a href="https://kick.com/' + CHANNEL + '/videos/' + id +
            '" target="_blank" rel="noopener">Открыть на Kick ↗</a>');
     return;
@@ -158,79 +244,6 @@ async function showPlayer(id) {
   }
 }
 
-function render() {
-  listEl.innerHTML = '';
-  if (!VODS.length) { hintEl.textContent = 'Эфиров пока нет — загляни позже.'; return; }
-  hintEl.textContent = 'Выбери дату эфира — откроется плеер. Серые карточки Kick уже удалил.';
-  VODS.forEach(v => {
-    const b = document.createElement('button');
-    b.className = 'vod';
-    b.dataset.uuid = v.uuid;
-    b.innerHTML = '<div class="d">' + v.date + '</div>' +
-                  '<div class="t">' + v.title + '</div>' +
-                  '<div class="m">' + v.dur + '</div>';
-    b.addEventListener('click', () => { if (!b.classList.contains('gone')) showPlayer(v.uuid); });
-    listEl.appendChild(b);
-  });
-  markAvailability();
-}
-
-// доступность эфиров: Kick удаляет VOD примерно через 3 суток
-const AVAIL_KEY = 'magicaldota_arch_avail_v2';
-let avail = {};
-try { avail = JSON.parse(localStorage.getItem(AVAIL_KEY) || '{}'); } catch (e) {}
-const AVAIL_TTL_OK = 10 * 60 * 1000;
-const AVAIL_TTL_ERR = 60 * 1000;
-
-function setGone(uuid, gone, err) {
-  const el = [...listEl.children].find(x => x.dataset.uuid === uuid);
-  if (!el) return;
-  el.classList.toggle('gone', gone);
-  if (gone) {
-    const m = el.querySelector('.m');
-    if (m) m.textContent = /404/.test(String(err || '')) ? 'недоступно — Kick удалил запись'
-                                                         : 'недоступно сейчас';
-  }
-}
-
-function isGone(a) { return a && a.gone; }
-
-async function markAvailability() {
-  const now = Date.now();
-  // известные удалённые — сразу серые
-  VODS.forEach(v => {
-    const a = avail[v.uuid];
-    if (a && a.gone) setGone(v.uuid, true, a.err);
-  });
-  const todo = VODS.filter(v => {
-    const a = avail[v.uuid];
-    if (!a) return true;
-    return now - a.ts > (a.gone ? Infinity : (a.ok ? AVAIL_TTL_OK : AVAIL_TTL_ERR));
-  });
-  let i = 0;
-  async function one() {
-    while (i < todo.length) {
-      const v = todo[i++];
-      try {
-        const r = await fetch(PLAYBACK + '?id=' + encodeURIComponent(v.uuid));
-        const d = await r.json();
-        const err = (d && d.error) || '';
-        const ok = !!(r.ok && d.ok);
-        avail[v.uuid] = { ok: ok, gone: /404/.test(err), ts: Date.now(), err: err };
-        if (avail[v.uuid].gone) setGone(v.uuid, true, err);
-      } catch (e) {
-        // сеть/таймаут — не считаем эфир удалённым
-        avail[v.uuid] = { ok: false, gone: false, ts: Date.now(), err: 'network' };
-      }
-    }
-  }
-  await Promise.all([one(), one()]);
-  try { localStorage.setItem(AVAIL_KEY, JSON.stringify(avail)); } catch (e) {}
-  const goneCount = VODS.filter(v => isGone(avail[v.uuid])).length;
-  setHint('Эфиров в списке: ' + VODS.length + ' · удалено Kick: ' + goneCount +
-          ' · список обновляется автоматически');
-}
-
 async function load() {
   try {
     const fresh = await fetchVods();
@@ -247,7 +260,7 @@ async function load() {
     }
   } catch (e) {
     if (!VODS.length) {
-      hintEl.textContent = 'Не удалось загрузить список эфиров. Попробую ещё раз через минуту.';
+      setHint('Не удалось загрузить список эфиров. Попробую ещё раз через 5 минут.');
     }
     console.error(e);
   }
@@ -256,13 +269,12 @@ async function load() {
 
 function scheduleRefresh() {
   if (refreshTimer) clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(load, 5 * 60 * 1000);   // каждые 5 минут
+  refreshTimer = setTimeout(load, 5 * 60 * 1000);
 }
-
-function setHint(text) { hintEl.textContent = text; }
 
 document.getElementById('pback').addEventListener('click', showList);
 load();
 </script>
+
 </body>
 </html>
