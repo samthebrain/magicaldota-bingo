@@ -17,8 +17,10 @@
   .status { padding:0 20px 10px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;
             font-size:14px; color:var(--dim); }
   .live { display:inline-flex; align-items:center; gap:6px; font-weight:800; color:#ff5a5a; }
-  .live i { width:10px; height:10px; border-radius:50%; background:#ff5a5a; display:inline-block;
-            animation:pulse 1.2s infinite; }
+  .live i { width:10px; height:10px; border-radius:50%; background:#53fc18; display:inline-block;
+            box-shadow:0 0 8px rgba(83,252,24,.8); animation:pulse 1.2s infinite; }
+  .offdot { display:inline-block; width:10px; height:10px; border-radius:50%; background:#ff4d4d;
+            margin-right:6px; vertical-align:middle; }
   @keyframes pulse { 50% { opacity:.25; } }
   .status .v { color:#e9e9f2; font-weight:700; }
   .layout { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:16px; padding:0 20px 20px;
@@ -53,7 +55,7 @@
 </header>
 <div class="status">
   <span id="live" class="live" style="display:none"><i></i>LIVE</span>
-  <span id="offline" style="display:none">Сейчас не в эфире</span>
+  <span id="offline" style="display:none"><i class="offdot"></i>Сейчас не в эфире</span>
   <span id="title"></span>
   <span class="v" id="viewers"></span>
 </div>
@@ -132,7 +134,8 @@ function showOffline() {
   clearPlayer();
   offEl.style.display = 'flex';
   liveEl.style.display = 'none';
-  offlineEl.style.display = 'inline';
+  offlineEl.style.display = 'inline-flex';
+  offlineEl.style.alignItems = 'center';
   titleEl.textContent = '';
   viewersEl.textContent = '';
 }
