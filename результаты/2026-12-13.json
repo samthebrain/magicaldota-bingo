@@ -1,1 +1,37 @@
-
+[
+ {
+  "nick": "test_agent",
+  "card": [
+   "Wisdom of Athena 1000",
+   "Cubes 2",
+   "Floating Dragon Hold&Spin",
+   "Cleocatra",
+   "Sugar Megarush",
+   "The Dog House",
+   "Das xBoot",
+   "Book of Santa",
+   "Killer Night",
+   "Book of Golden Sands",
+   "Starlight Princess 1000",
+   "Book of Ganesha",
+   "Black Bull",
+   "Xmas Guardians",
+   "Stornforged",
+   "Bounty Hunter",
+   "Fruit Party",
+   "Mental",
+   "Gates of Olympus 1000",
+   "San Quentin",
+   "Sweet Bonanza 1000",
+   "Gates of Olympus",
+   "Oodles of Noodles",
+   "Book of Oil",
+   "Jewel Rush"
+  ],
+  "streak": 0,
+  "lines": 3,
+  "closed": 10,
+  "bingo": false,
+  "sent": "2026-12-14T11:38:31.856Z"
+ }
+]
