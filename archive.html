@@ -127,6 +127,9 @@ async function showPlayer(id) {
     return;
   }
   if (!res.ok || !data.ok) {
+    avail[id] = { ok: false, ts: Date.now(), err: (data && data.error) || '' };
+    setGone(id, true, (data && data.error) || '');
+    try { localStorage.setItem(AVAIL_KEY, JSON.stringify(avail)); } catch (e) {}
     setMsg('Kick не отдал поток (' + (data && data.error ? data.error : res.status) + '). ' +
            '<a href="https://kick.com/' + CHANNEL + '/videos/' + id +
            '" target="_blank" rel="noopener">Открыть на Kick ↗</a>');
@@ -214,32 +217,60 @@ async function markAvailability() {
   }
   await Promise.all([one(), one(), one(), one()]);
   try { localStorage.setItem(AVAIL_KEY, JSON.stringify(avail)); } catch (e) {}
+  const okCount = VODS.filter(v => !(avail[v.uuid] && !avail[v.uuid].ok)).length;
+  setHint('Доступно эфиров: ' + okCount + ' из ' + VODS.length +
+          ' · список проверяется автоматически каждые 5 минут.');
+}
+
+let firstLoad = true;
+let refreshTimer = null;
+
+async function fetchVods() {
+  const res = await fetch(API, { headers: { 'accept': 'application/json' } });
+  if (!res.ok) throw new Error('API ' + res.status);
+  const data = await res.json();
+  const seen = new Set();
+  return (Array.isArray(data) ? data : [])
+    .map(v => ({
+      uuid: (v.video && v.video.uuid) || v.uuid || '',
+      title: (v.session_title || '').replace(/\s+/g, ' ').trim() || 'Эфир',
+      date: fmtDate(v.created_at || ''),
+      dur: fmtDur(v.duration),
+      ts: Date.parse((v.created_at || '').replace(' ', 'T') + 'Z') || 0
+    }))
+    .filter(v => v.uuid && !seen.has(v.uuid) && seen.add(v.uuid))
+    .sort((a, b) => b.ts - a.ts);
 }
 
 async function load() {
   try {
-    const res = await fetch(API, { headers: { 'accept': 'application/json' } });
-    if (!res.ok) throw new Error('API ' + res.status);
-    const data = await res.json();
-    const seen = new Set();
-    VODS = (Array.isArray(data) ? data : [])
-      .map(v => ({
-        uuid: (v.video && v.video.uuid) || v.uuid || '',
-        title: (v.session_title || '').replace(/\s+/g, ' ').trim() || 'Эфир',
-        date: fmtDate(v.created_at || ''),
-        dur: fmtDur(v.duration),
-        ts: Date.parse((v.created_at || '').replace(' ', 'T') + 'Z') || 0
-      }))
-      .filter(v => v.uuid && !seen.has(v.uuid) && seen.add(v.uuid))
-      .sort((a, b) => b.ts - a.ts);
+    const fresh = await fetchVods();
+    const known = new Set(VODS.map(v => v.uuid));
+    const added = fresh.filter(v => !known.has(v.uuid)).length;
+    VODS = fresh;
     render();
-    const hash = location.hash.slice(1);
-    if (hash && VODS.some(v => v.uuid === hash)) showPlayer(hash);
+    if (firstLoad) {
+      firstLoad = false;
+      const hash = location.hash.slice(1);
+      if (hash && VODS.some(v => v.uuid === hash)) showPlayer(hash);
+    } else if (added > 0) {
+      setHint('Добавлено новых эфиров: ' + added + '. Список обновляется автоматически.');
+    }
   } catch (e) {
-    hintEl.textContent = 'Не удалось загрузить список эфиров. Попробуй обновить страницу позже.';
+    if (!VODS.length) {
+      hintEl.textContent = 'Не удалось загрузить список эфиров. Попробую ещё раз через минуту.';
+    }
     console.error(e);
   }
+  scheduleRefresh();
 }
+
+function scheduleRefresh() {
+  if (refreshTimer) clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(load, 5 * 60 * 1000);   // каждые 5 минут
+}
+
+function setHint(text) { hintEl.textContent = text; }
 
 document.getElementById('pback').addEventListener('click', showList);
 load();
