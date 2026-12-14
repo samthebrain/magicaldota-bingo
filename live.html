@@ -1,0 +1,160 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magicaldota Bingo - Эфир</title>
+<style>
+  :root { --green:#53fc18; --bg:#0d0d10; --tile:#181820; --edge:#3a3a46; --dim:#8a8a96; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:#f0f0f5; font-family:"Segoe UI",Arial,sans-serif;
+         min-height:100vh; display:flex; flex-direction:column; }
+  a { color:var(--green); }
+  header { padding:12px 20px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:clamp(18px,2vw,26px); color:var(--green); letter-spacing:.5px; }
+  .back { font-size:13px; text-decoration:none; color:var(--dim); }
+  .back:hover { color:var(--green); }
+  .status { padding:0 20px 10px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+            font-size:14px; color:var(--dim); }
+  .live { display:inline-flex; align-items:center; gap:6px; font-weight:800; color:#ff5a5a; }
+  .live i { width:10px; height:10px; border-radius:50%; background:#ff5a5a; display:inline-block;
+            animation:pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity:.25; } }
+  .status .v { color:#e9e9f2; font-weight:700; }
+  .layout { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:16px; padding:0 20px 20px;
+            flex:1; min-height:0; }
+  .player { background:#000; border-radius:12px; overflow:hidden; aspect-ratio:16/9; width:100%;
+            position:relative; align-self:start; }
+  .player video { position:absolute; inset:0; width:100%; height:100%; background:#000; }
+  .player .off { position:absolute; inset:0; display:flex; flex-direction:column; gap:12px;
+                 align-items:center; justify-content:center; color:var(--dim);
+                 text-align:center; padding:20px; }
+  .player .off b { color:#e9e9f2; font-size:18px; }
+  .chat { border:2px solid var(--edge); border-radius:12px; overflow:hidden; min-height:600px;
+          display:flex; flex-direction:column; background:var(--tile); }
+  .chat iframe { flex:1; width:100%; border:0; min-height:540px; background:#0f0f14; }
+  .chat .nolog { padding:8px 10px; font-size:12px; color:var(--dim); border-bottom:1px solid var(--edge); }
+  .pmsg { padding:0 20px 16px; font-size:14px; color:#ffb3b3; min-height:20px; }
+  @media (max-width: 1000px) {
+    .layout { grid-template-columns:1fr; }
+    .chat { min-height:420px; }
+    .chat iframe { min-height:360px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>ЭФИР · magicaldota</h1>
+  <a class="back" href="index.html">← на главную</a>
+  <a class="back" href="archive.html">архив эфиров →</a>
+</header>
+<div class="status">
+  <span id="live" class="live" style="display:none"><i></i>LIVE</span>
+  <span id="offline" style="display:none">Сейчас не в эфире</span>
+  <span id="title"></span>
+  <span class="v" id="viewers"></span>
+</div>
+<main class="layout">
+  <div class="player">
+    <video id="pvideo" controls playsinline></video>
+    <div class="off" id="off">
+      <b>Сейчас не в эфире</b>
+      <span>Смотри прошлые эфиры в <a href="archive.html">архиве</a></span>
+    </div>
+  </div>
+  <div class="chat">
+    <div class="nolog">Чат Kick · чтобы писать, войди в аккаунт Kick. Нет логина — <a href="https://kick.com/login" target="_blank" rel="noopener">войти ↗</a></div>
+    <iframe id="chatframe" src="https://kick.com/popout/magicaldota/chat" title="Чат Kick"></iframe>
+  </div>
+</main>
+<div class="pmsg" id="pmsg"></div>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<script>
+const CHANNEL = 'magicaldota';
+const API = 'https://kick.com/api/v2/channels/' + CHANNEL;
+const PROXY = 'https://bingo-results.stas-15.workers.dev/proxy?url=';
+
+const video = document.getElementById('pvideo');
+const offEl = document.getElementById('off');
+const liveEl = document.getElementById('live');
+const offlineEl = document.getElementById('offline');
+const titleEl = document.getElementById('title');
+const viewersEl = document.getElementById('viewers');
+const msgEl = document.getElementById('pmsg');
+
+let hls = null;
+let currentSrc = '';
+let isLive = false;
+
+function clearPlayer() {
+  if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+  try { video.pause(); } catch (e) {}
+  video.removeAttribute('src');
+  video.load();
+  currentSrc = '';
+}
+
+function playLive(src) {
+  if (!src) return;
+  offEl.style.display = 'none';
+  if (src === currentSrc && hls) return;
+  clearPlayer();
+  currentSrc = src;
+  msgEl.textContent = '';
+  if (window.Hls && Hls.isSupported()) {
+    hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+    hls.on(Hls.Events.ERROR, (ev, d) => {
+      if (d && d.fatal) {
+        msgEl.innerHTML = 'Поток не воспроизводится. <a href="https://kick.com/' +
+          CHANNEL + '" target="_blank" rel="noopener">Открыть на Kick ↗</a>';
+        clearPlayer();
+        offEl.style.display = 'flex';
+      }
+    });
+    hls.loadSource(PROXY + encodeURIComponent(src));
+    hls.attachMedia(video);
+    video.play().catch(() => {});
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = PROXY + encodeURIComponent(src);
+    video.play().catch(() => {});
+  } else {
+    msgEl.textContent = 'Браузер не поддерживает HLS.';
+  }
+}
+
+function showOffline() {
+  clearPlayer();
+  offEl.style.display = 'flex';
+  liveEl.style.display = 'none';
+  offlineEl.style.display = 'inline';
+  titleEl.textContent = '';
+  viewersEl.textContent = '';
+}
+
+async function poll() {
+  try {
+    const res = await fetch(API, { headers: { 'accept': 'application/json' } });
+    if (!res.ok) throw new Error('API ' + res.status);
+    const d = await res.json();
+    const ls = d.livestream;
+    if (ls) {
+      isLive = true;
+      liveEl.style.display = 'inline-flex';
+      offlineEl.style.display = 'none';
+      titleEl.textContent = (ls.session_title || '').replace(/\s+/g, ' ').trim();
+      viewersEl.textContent = (ls.viewer_count != null ? ls.viewer_count : '?') + ' зрителей';
+      playLive(d.playback_url || ls.playback_url || '');
+    } else {
+      isLive = false;
+      showOffline();
+    }
+  } catch (e) {
+    msgEl.textContent = 'Нет связи с Kick API. Попробую ещё раз через 30 секунд.';
+  }
+  setTimeout(poll, 30000);
+}
+
+poll();
+</script>
+</body>
+</html>
