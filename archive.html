@@ -127,8 +127,9 @@ async function showPlayer(id) {
     return;
   }
   if (!res.ok || !data.ok) {
-    avail[id] = { ok: false, ts: Date.now(), err: (data && data.error) || '' };
-    setGone(id, true, (data && data.error) || '');
+    const err = (data && data.error) || '';
+    avail[id] = { ok: false, gone: /404/.test(err), ts: Date.now(), err: err };
+    if (/404/.test(err)) setGone(id, true, err);
     try { localStorage.setItem(AVAIL_KEY, JSON.stringify(avail)); } catch (e) {}
     setMsg('Kick не отдал поток (' + (data && data.error ? data.error : res.status) + '). ' +
            '<a href="https://kick.com/' + CHANNEL + '/videos/' + id +
@@ -174,11 +175,12 @@ function render() {
   markAvailability();
 }
 
-// доступность эфиров: Kick хранит VOD ограниченное время (обычно ~3 суток)
-const AVAIL_KEY = 'magicaldota_arch_avail_v1';
+// доступность эфиров: Kick удаляет VOD примерно через 3 суток
+const AVAIL_KEY = 'magicaldota_arch_avail_v2';
 let avail = {};
 try { avail = JSON.parse(localStorage.getItem(AVAIL_KEY) || '{}'); } catch (e) {}
-const AVAIL_TTL = 10 * 60 * 1000;
+const AVAIL_TTL_OK = 10 * 60 * 1000;
+const AVAIL_TTL_ERR = 60 * 1000;
 
 function setGone(uuid, gone, err) {
   const el = [...listEl.children].find(x => x.dataset.uuid === uuid);
@@ -186,18 +188,24 @@ function setGone(uuid, gone, err) {
   el.classList.toggle('gone', gone);
   if (gone) {
     const m = el.querySelector('.m');
-    const why = /404/.test(String(err || '')) ? 'недоступно — Kick удалил запись'
-                                              : 'недоступно сейчас';
-    if (m) m.textContent = why;
+    if (m) m.textContent = /404/.test(String(err || '')) ? 'недоступно — Kick удалил запись'
+                                                         : 'недоступно сейчас';
   }
 }
 
+function isGone(a) { return a && a.gone; }
+
 async function markAvailability() {
   const now = Date.now();
-  const todo = VODS.filter(v => !avail[v.uuid] || now - avail[v.uuid].ts > AVAIL_TTL);
-  // показать известное сразу
+  // известные удалённые — сразу серые
   VODS.forEach(v => {
-    if (avail[v.uuid] && !avail[v.uuid].ok) setGone(v.uuid, true, avail[v.uuid].err);
+    const a = avail[v.uuid];
+    if (a && a.gone) setGone(v.uuid, true, a.err);
+  });
+  const todo = VODS.filter(v => {
+    const a = avail[v.uuid];
+    if (!a) return true;
+    return now - a.ts > (a.gone ? Infinity : (a.ok ? AVAIL_TTL_OK : AVAIL_TTL_ERR));
   });
   let i = 0;
   async function one() {
@@ -206,40 +214,21 @@ async function markAvailability() {
       try {
         const r = await fetch(PLAYBACK + '?id=' + encodeURIComponent(v.uuid));
         const d = await r.json();
+        const err = (d && d.error) || '';
         const ok = !!(r.ok && d.ok);
-        avail[v.uuid] = { ok: ok, ts: Date.now(), err: (d && d.error) || '' };
-        if (!ok) setGone(v.uuid, true, (d && d.error) || '');
+        avail[v.uuid] = { ok: ok, gone: /404/.test(err), ts: Date.now(), err: err };
+        if (avail[v.uuid].gone) setGone(v.uuid, true, err);
       } catch (e) {
-        avail[v.uuid] = { ok: false, ts: Date.now(), err: 'network' };
-        setGone(v.uuid, true, 'network');
+        // сеть/таймаут — не считаем эфир удалённым
+        avail[v.uuid] = { ok: false, gone: false, ts: Date.now(), err: 'network' };
       }
     }
   }
-  await Promise.all([one(), one(), one(), one()]);
+  await Promise.all([one(), one()]);
   try { localStorage.setItem(AVAIL_KEY, JSON.stringify(avail)); } catch (e) {}
-  const okCount = VODS.filter(v => !(avail[v.uuid] && !avail[v.uuid].ok)).length;
-  setHint('Доступно эфиров: ' + okCount + ' из ' + VODS.length +
-          ' · список проверяется автоматически каждые 5 минут.');
-}
-
-let firstLoad = true;
-let refreshTimer = null;
-
-async function fetchVods() {
-  const res = await fetch(API, { headers: { 'accept': 'application/json' } });
-  if (!res.ok) throw new Error('API ' + res.status);
-  const data = await res.json();
-  const seen = new Set();
-  return (Array.isArray(data) ? data : [])
-    .map(v => ({
-      uuid: (v.video && v.video.uuid) || v.uuid || '',
-      title: (v.session_title || '').replace(/\s+/g, ' ').trim() || 'Эфир',
-      date: fmtDate(v.created_at || ''),
-      dur: fmtDur(v.duration),
-      ts: Date.parse((v.created_at || '').replace(' ', 'T') + 'Z') || 0
-    }))
-    .filter(v => v.uuid && !seen.has(v.uuid) && seen.add(v.uuid))
-    .sort((a, b) => b.ts - a.ts);
+  const goneCount = VODS.filter(v => isGone(avail[v.uuid])).length;
+  setHint('Эфиров в списке: ' + VODS.length + ' · удалено Kick: ' + goneCount +
+          ' · список обновляется автоматически');
 }
 
 async function load() {
