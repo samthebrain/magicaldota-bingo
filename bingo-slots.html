@@ -307,11 +307,9 @@ document.getElementById('reset').addEventListener('click', () => {
 
   function tick() {
     const left = Math.max(0, HOLD_MS - (Date.now() - started));
-    btn.textContent = 'Сброс… ' + (left / 1000).toFixed(1) + 'с';
     if (left <= 0) {
       stop();
-      dev.style.display = 'inline-block';
-      toast('Режим разработчика: Обновить сид');
+      dev.style.display = 'inline-block';   // silently, no countdown
       return;
     }
     raf = setTimeout(tick, 100);
@@ -320,13 +318,10 @@ document.getElementById('reset').addEventListener('click', () => {
     if (raf) clearTimeout(raf);
     if (timer) clearTimeout(timer);
     raf = null; timer = null;
-    btn.textContent = 'Сброс';
-    btn.classList.remove('holding');
   }
   function start(ev) {
     if (ev && ev.button !== undefined && ev.button !== 0) return;
     started = Date.now();
-    btn.classList.add('holding');
     tick();
   }
   btn.addEventListener('pointerdown', start);
