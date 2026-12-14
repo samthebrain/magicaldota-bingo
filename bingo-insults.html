@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magicaldota Bingo - Обзывательства</title>
+<style>
+  :root { --green:#53fc18; --bg:#0d0d10; --tile:#1a1a20; --edge:#464652; --dim:#7a7a86; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; height:100vh; overflow:hidden; padding-bottom:46px;
+         background:var(--bg); color:#f0f0f5;
+         font-family:"Segoe UI",Arial,sans-serif; -webkit-user-select:none; user-select:none;
+         display:flex; flex-direction:column; }
+  header { flex:0 0 auto; padding:8px 18px 2px; }
+  h1 { margin:0; font-size:clamp(15px, 1.7vw, 24px); letter-spacing:.5px; color:var(--green); }
+  .sub { color:var(--dim); font-size:clamp(9px, .82vw, 13px); margin-top:1px; }
+  .bar { flex:0 0 auto; display:flex; align-items:center; gap:clamp(8px,1vw,14px);
+         padding:4px 18px 8px; flex-wrap:nowrap; }
+  #lines { font-size:clamp(13px,1.25vw,20px); font-weight:700; color:var(--green); white-space:nowrap; }
+  #progress { display:none; }
+  button.act { background:#22222a; color:#e8e8f0; border:1px solid var(--edge);
+               border-radius:8px; padding:clamp(3px,.5vh,8px) clamp(8px,1vw,14px);
+               font-size:clamp(10px,.8vw,13px); cursor:pointer; white-space:nowrap; }
+  button.act:hover { border-color:var(--green); color:var(--green); }
+  .grid { flex:1 1 auto; min-height:0; display:grid; grid-template-columns:repeat(5,1fr);
+          grid-template-rows:repeat(5,1fr); gap:clamp(5px,.7vw,10px);
+          padding:0 18px clamp(6px,1vh,16px); }
+  .cell { position:relative; min-height:0; padding:6px; border:2px solid var(--edge);
+          border-radius:10px; background:var(--tile); overflow:hidden; cursor:pointer;
+          transition:.12s; display:flex; flex-direction:column; align-items:center;
+          justify-content:center; text-align:center; }
+  .cell .w { position:relative; z-index:3; font-weight:800; line-height:1.05;
+             font-size:clamp(11px, 1.15vw, 22px); color:#f2f2f7; word-break:break-word; }
+  .cell .c { position:relative; z-index:3; margin-top:5px; padding:1px 8px; border-radius:999px;
+             background:rgba(0,0,0,.72); font-size:clamp(9px,.85vw,15px);
+             color:#ff5757; font-weight:900; letter-spacing:.3px; }
+  .cell:hover { border-color:#7de85a; }
+  .cell .x { position:absolute; inset:0; z-index:2; opacity:0; pointer-events:none;
+              transition:.12s; font-size:0; }
+  .cell .x::before, .cell .x::after { content:''; position:absolute; left:-6%; right:-6%;
+              top:50%; height:3px; margin-top:-1px; background:rgba(83,252,24,.8);
+              border-radius:2px; transform:rotate(18deg); }
+  .cell .x::after { transform:rotate(-18deg); }
+  .cell.hit .x { opacity:1; }
+  .cell.hit { border-color:var(--green); }
+  .cell.hit .w { color:#c4c4cf; text-decoration:line-through;
+                 text-decoration-thickness:2px; text-decoration-color:rgba(83,252,24,.8); }
+  .cell.hit .c { color:#ff6b6b; }
+  .cell.line { box-shadow:0 0 0 3px rgba(83,252,24,.55), 0 0 24px rgba(83,252,24,.35) inset; }
+  .statusbar { position:fixed; left:0; right:0; bottom:0; height:46px; z-index:12;
+               display:flex; align-items:center; gap:22px; padding:0 20px;
+               background:#12121a; border-top:2px solid #2b2b36;
+               font-size:clamp(11px,1vw,16px); color:#cfcfda; }
+  .statusbar b { color:var(--green); font-size:clamp(13px,1.2vw,19px); }
+  .statusbar .last { margin-left:auto; color:#f0f0f5; font-weight:700; }
+  #bingo { position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+           background:rgba(6,10,4,.86); z-index:20; }
+  #bingo.show { display:flex; animation:pop .35s ease-out; }
+  #bingo div { font-size:clamp(48px,10vw,120px); font-weight:900; color:var(--green);
+               letter-spacing:6px; text-shadow:0 0 50px rgba(83,252,24,.75);
+               cursor:pointer; text-align:center; }
+  #bingo small { display:block; font-size:clamp(13px,1.6vw,20px); letter-spacing:2px;
+                 color:#d8ffcc; margin-top:10px; font-weight:600; }
+  @keyframes pop { from { transform:scale(.6); opacity:0 } to { transform:scale(1); opacity:1 } }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translate(-50%,20px);
+           background:var(--green); color:#0a0a0c; font-weight:800;
+           font-size:clamp(14px,1.5vw,20px); padding:10px 24px; border-radius:12px;
+           opacity:0; transition:.2s; z-index:15; }
+  .toast.show { opacity:1; transform:translate(-50%,0); }
+</style>
+</head>
+<body>
+<header>
+  <h1>MAGICALDOTA BINGO · ОБЗЫВАТЕЛЬСТВА</h1>
+  <div class="sub" id="sub">Обзывательства · в пуле 25 · на карточке 25 · клик = +1, правый клик = сброс клетки</div>
+</header>
+<div class="bar">
+  <div id="lines">Линий пока нет</div>
+  <div id="progress">0 / 25</div>
+  <button class="act" id="reset">Сброс</button>
+  <button class="act" id="shuffle">Перемешать</button>
+</div>
+<main class="grid" id="grid"></main>
+<div id="bingo"><div>БИНГО!!!<small>закрыты все обзывательства</small></div></div>
+<div class="statusbar">
+  <span>Закрыто: <b id="sb-progress">0 / 25</b></span>
+  <span>Линий: <b id="sb-lines">0</b></span>
+  <span class="last" id="sb-last"></span>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const POOL = [{"n": "конченый", "c": 0}, {"n": "уёбище", "c": 0}, {"n": "пидор / пидорас", "c": 0}, {"n": "долбоёб", "c": 0}, {"n": "клоун", "c": 0}, {"n": "шлюха", "c": 0}, {"n": "дырявый", "c": 0}, {"n": "даун", "c": 0}, {"n": "тварь", "c": 0}, {"n": "гандон", "c": 0}, {"n": "ублюдок", "c": 0}, {"n": "гнида", "c": 0}, {"n": "идиот", "c": 0}, {"n": "тупорылый", "c": 0}, {"n": "дура / дурик", "c": 0}, {"n": "плод инцеста", "c": 0}, {"n": "мусор", "c": 0}, {"n": "уёбок", "c": 0}, {"n": "шалава", "c": 0}, {"n": "петух", "c": 0}, {"n": "сын шлюхи", "c": 0}, {"n": "подстилка", "c": 0}, {"n": "актер", "c": 0}, {"n": "блядина", "c": 0}, {"n": "ДОЛГ", "c": 0}];
+const N = 5;
+const CARD = N * N;
+const KEY = 'magicaldota_insults_bingo_v1';
+
+const LINES = (() => {
+  const L = [];
+  for (let r = 0; r < N; r++) L.push(Array.from({length: N}, (_, c) => r * N + c));
+  for (let c = 0; c < N; c++) L.push(Array.from({length: N}, (_, r) => r * N + c));
+  L.push(Array.from({length: N}, (_, i) => i * N + i));
+  L.push(Array.from({length: N}, (_, i) => i * N + (N - 1 - i)));
+  return L;
+})();
+
+const grid = document.getElementById('grid');
+const linesEl = document.getElementById('lines');
+const progEl = document.getElementById('progress');
+const bingoEl = document.getElementById('bingo');
+const toastEl = document.getElementById('toast');
+
+function shuffled(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function sampleCard() {
+  const all = POOL.map((_, i) => i);
+  shuffled(all);
+  return all.slice(0, Math.min(CARD, POOL.length));
+}
+
+let state = load();
+let lastIdx = null;
+
+function load() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (raw && Array.isArray(raw.view) && raw.view.length === Math.min(CARD, POOL.length)
+        && raw.view.every(i => Number.isInteger(i) && i >= 0 && i < POOL.length)) {
+      const counts = {};
+      const src = raw.counts || {};
+      for (const k of Object.keys(src)) {
+        const v = Number(src[k]);
+        if (Number.isFinite(v) && v > 0) counts[k] = v;
+      }
+      return { view: raw.view, counts };
+    }
+  } catch (e) {}
+  return { view: sampleCard(), counts: {} };
+}
+
+function save() {
+  localStorage.setItem(KEY, JSON.stringify({ view: state.view, counts: state.counts }));
+}
+
+function cnt(i) { return state.counts[i] || 0; }
+
+function times(n) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'раз';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return 'раза';
+  return 'раз';
+}
+
+function plural(n) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'линия';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return 'линии';
+  return 'линий';
+}
+
+function build() {
+  grid.innerHTML = '';
+  state.view.forEach((idx) => {
+    const cell = POOL[idx];
+    const b = document.createElement('button');
+    b.className = 'cell';
+    b.innerHTML = '<div class="w">' + cell.n + '</div>' +
+                  '<div class="c" data-c>0</div><div class="x">✕</div>';
+    b.dataset.idx = idx;
+    b.addEventListener('click', () => {
+      state.counts[idx] = cnt(idx) + 1;
+      lastIdx = idx;
+      save(); paint();
+    });
+    b.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      delete state.counts[idx];
+      lastIdx = idx;
+      save(); paint();
+    });
+    grid.appendChild(b);
+  });
+  paint();
+}
+
+let lastLines = 0;
+
+function paint() {
+  const lines = LINES.map(l => l.map(p => state.view[p]));
+  const done = lines.filter(l => l.every(i => i !== undefined && cnt(i) > 0));
+  const inLine = new Set(done.flat());
+  let closed = 0;
+  [...grid.children].forEach((el) => {
+    const i = Number(el.dataset.idx);
+    const c = cnt(i);
+    if (c > 0) closed++;
+    el.classList.toggle('hit', c > 0);
+    el.classList.toggle('line', inLine.has(i));
+    const badge = el.querySelector('[data-c]');
+    if (badge) badge.textContent = c + ' ' + times(c);
+  });
+
+  const n = done.length;
+  linesEl.textContent = n === 0 ? 'Линий пока нет' : n + ' ' + plural(n);
+  progEl.textContent = closed + ' / ' + state.view.length;
+  const sbp = document.getElementById('sb-progress');
+  const sbl = document.getElementById('sb-lines');
+  if (sbp) sbp.textContent = closed + ' / ' + state.view.length;
+  if (sbl) sbl.textContent = String(n);
+  const sbla = document.getElementById('sb-last');
+  if (sbla && lastIdx !== null) {
+    const cell = POOL[lastIdx];
+    if (cell) sbla.textContent = cell.n + ' — ' + cnt(lastIdx) + ' ' + times(cnt(lastIdx));
+  }
+
+  if (n > lastLines) toast(n + ' ' + plural(n) + '!');
+  lastLines = n;
+
+  bingoEl.classList.toggle('show', closed === state.view.length);
+}
+
+let toastTimer = null;
+function toast(text) {
+  toastEl.textContent = text;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400);
+}
+
+document.getElementById('reset').addEventListener('click', () => {
+  state.counts = {}; lastLines = 0; save(); paint();
+});
+
+document.getElementById('shuffle').addEventListener('click', () => {
+  state = { view: sampleCard(), counts: state.counts };
+  lastLines = 0; save(); build();
+});
+
+bingoEl.addEventListener('click', () => bingoEl.classList.remove('show'));
+
+build();
+</script>
+</body>
+</html>

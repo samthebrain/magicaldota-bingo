@@ -1,0 +1,47 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magicaldota Bingo</title>
+<style>
+  :root { --green:#53fc18; --bg:#0d0d10; --tile:#181820; --edge:#3a3a46; --dim:#8a8a96; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:#f0f0f5;
+         font-family:"Segoe UI",Arial,sans-serif; display:flex; flex-direction:column;
+         align-items:center; justify-content:center; padding:40px 20px; }
+  h1 { margin:0 0 6px; color:var(--green); font-size:clamp(22px,3vw,38px); letter-spacing:1px; }
+  .sub { color:var(--dim); margin-bottom:34px; font-size:clamp(12px,1.2vw,16px); text-align:center; }
+  .cards { display:flex; gap:22px; flex-wrap:wrap; justify-content:center; width:100%; max-width:900px; }
+  a.card { flex:1 1 320px; max-width:420px; text-decoration:none; color:inherit;
+           background:var(--tile); border:2px solid var(--edge); border-radius:16px;
+           padding:26px 24px; transition:.15s; }
+  a.card:hover { border-color:var(--green); transform:translateY(-3px); }
+  a.card h2 { margin:0 0 8px; font-size:clamp(17px,1.6vw,22px); color:#fff; }
+  a.card p { margin:0; color:var(--dim); font-size:clamp(12px,1vw,14px); line-height:1.45; }
+  .tag { display:inline-block; margin-top:14px; color:var(--green); font-weight:700;
+         font-size:clamp(11px,.95vw,13px); letter-spacing:.5px; }
+  footer { margin-top:34px; color:#5f5f6b; font-size:12px; text-align:center; line-height:1.6; }
+</style>
+</head>
+<body>
+  <h1>MAGICALDOTA BINGO</h1>
+  <div class="sub">Выбери карточку · зачёркивай · собирай линии · кричи БИНГО</div>
+  <div class="cards">
+    <a class="card" href="bingo-slots.html">
+      <h2>Бинго: слоты</h2>
+      <p>37 слотов с обложками. На карточке 25 случайных, «Перемешать» выдаёт новую выборку.</p>
+      <span class="tag">ОТКРЫТЬ →</span>
+    </a>
+    <a class="card" href="bingo-insults.html">
+      <h2>Бинго: обзывательства</h2>
+      <p>25 обзывательств без картинок. Клик добавляет к счётчику, линия подсвечивается.</p>
+      <span class="tag">ОТКРЫТЬ →</span>
+    </a>
+  </div>
+  <footer>
+    Прогресс сохраняется в браузере каждого игрока.<br>
+    Правый клик по клетке сбрасывает её счётчик.
+  </footer>
+</body>
+</html>
