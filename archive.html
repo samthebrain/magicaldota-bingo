@@ -276,12 +276,27 @@ document.getElementById('pback').addEventListener('click', showList);
 load();
 </script>
 
-﻿<canvas id="snow" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;opacity:.6"></canvas>
+﻿﻿<button id="snowToggle" style="position:fixed;top:10px;right:10px;z-index:60;background:#1d1d26;color:#dfe8ff;border:1px solid #4a4a5a;border-radius:10px;padding:6px 10px;font-size:14px;font-weight:700;cursor:pointer;opacity:.85">❄ Снег</button>
+<canvas id="snow" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;opacity:.6"></canvas>
 <script>
 (function () {
   var c = document.getElementById('snow');
+  var b = document.getElementById('snowToggle');
   if (!c) return;
+  var KEY = 'magicaldota_snow_off';
   var x = c.getContext('2d'), W = 0, H = 0, fl = [];
+  function isOff() { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } }
+  function apply() {
+    var off = isOff();
+    c.style.display = off ? 'none' : 'block';
+    if (b) { b.textContent = off ? '❄ Снег выкл' : '❄ Снег'; b.title = off ? 'Включить снег' : 'Выключить снег'; }
+  }
+  if (b) b.addEventListener('click', function () {
+    try { localStorage.setItem(KEY, isOff() ? '0' : '1'); } catch (e) {}
+    apply();
+  });
+  apply();
+
   function resize() {
     W = c.width = window.innerWidth;
     H = c.height = window.innerHeight;
@@ -295,6 +310,7 @@ load();
   window.addEventListener('resize', resize);
   resize();
   function tick() {
+    if (isOff()) { requestAnimationFrame(tick); return; }
     x.clearRect(0, 0, W, H);
     for (var i = 0; i < fl.length; i++) {
       var f = fl[i];
