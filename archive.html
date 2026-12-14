@@ -94,7 +94,7 @@ function showPlayer(id) {
   if (!v) return;
   document.body.classList.add('playing');
   playerEl.classList.add('show');
-  frameEl.src = 'https://player.kick.com/video/' + encodeURIComponent(id);
+  frameEl.src = 'https://kick.com/' + CHANNEL + '/videos/' + encodeURIComponent(id);
   titleEl.textContent = v.date + ' · ' + v.title;
   kickEl.href = 'https://kick.com/' + CHANNEL + '/videos/' + id;
   history.replaceState(null, '', '#' + id);
