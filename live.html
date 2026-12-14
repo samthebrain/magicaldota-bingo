@@ -33,6 +33,9 @@
   .chat { border:2px solid var(--edge); border-radius:12px; overflow:hidden; min-height:600px;
           display:flex; flex-direction:column; background:var(--tile); }
   .chat iframe { flex:1; width:100%; border:0; min-height:540px; background:#0f0f14; }
+  .chatbtn { background:var(--green); color:#0a0a0c; border:none; border-radius:8px;
+               padding:6px 12px; font-weight:800; font-size:13px; cursor:pointer; margin-left:6px; }
+  .chatbtn:hover { filter:brightness(1.1); }
   .chat .nolog { padding:8px 10px; font-size:12px; color:var(--dim); border-bottom:1px solid var(--edge); }
   .pmsg { padding:0 20px 16px; font-size:14px; color:#ffb3b3; min-height:20px; }
   @media (max-width: 1000px) {
@@ -64,8 +67,8 @@
   </div>
   <div class="chat">
     <div class="nolog">
-      Чат Kick. Вход через Google внутри этого окна не сработает — <a href="https://kick.com/login" target="_blank" rel="noopener">войди в Kick в отдельной вкладке ↗</a>, потом вернись и обнови страницу.
-      Если чат не видит логин — <a href="https://kick.com/popout/magicaldota/chat" target="_blank" rel="noopener">открой чат в новом окне ↗</a>.
+      Чат Kick — здесь только чтение. Чтобы писать, открой чат в отдельном окне (там вход в аккаунт работает):
+      <button id="openchat" class="chatbtn">Открыть чат в новом окне ↗</button>
     </div>
     <iframe id="chatframe" src="https://kick.com/popout/magicaldota/chat" title="Чат Kick"></iframe>
   </div>
@@ -158,6 +161,13 @@ async function poll() {
 }
 
 poll();
+
+const openChatBtn = document.getElementById('openchat');
+if (openChatBtn) {
+  openChatBtn.addEventListener('click', () => {
+    window.open('https://kick.com/popout/magicaldota/chat', 'kickchat', 'width=420,height=820');
+  });
+}
 </script>
 </body>
 </html>
