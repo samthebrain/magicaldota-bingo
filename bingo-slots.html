@@ -84,7 +84,6 @@
   <div id="lines">Линий пока нет</div>
   <div id="progress">0 / 25</div>
   <button class="act" id="reset">Сброс</button>
-  <button class="act" id="shuffle">Перемешать</button>
 </div>
 <main class="grid" id="grid"></main>
 <div id="overlay" class="overlay">
@@ -293,12 +292,6 @@ function toast(text) {
 
 document.getElementById('reset').addEventListener('click', () => {
   state.crossed.clear(); lastLines = 0; persist(); paint();
-});
-
-document.getElementById('shuffle').addEventListener('click', () => {
-  // личная перетасовка в рамках того же дня
-  state.view = sampleCard(Math.floor(Math.random() * 4294967295));
-  state.crossed = new Set(); lastLines = 0; persist(); build();
 });
 
 document.getElementById('deal').addEventListener('click', dealPersonal);
