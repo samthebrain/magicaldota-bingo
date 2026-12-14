@@ -22,6 +22,9 @@
                border-radius:8px; padding:clamp(3px,.5vh,8px) clamp(8px,1vw,14px);
                font-size:clamp(10px,.8vw,13px); cursor:pointer; white-space:nowrap; }
   button.act:hover { border-color:var(--green); color:var(--green); }
+  button.act.dev { border-color:#8a4a4a; color:#ffb3b3; background:#2a1c1c; }
+  button.act.dev:hover { border-color:#ff7b7b; color:#ffd0d0; }
+  button.act.holding { border-color:#ff7b7b; color:#ffd0d0; }
   .grid { flex:1 1 auto; min-height:0; display:grid; grid-template-columns:repeat(5,1fr);
           grid-template-rows:repeat(5,1fr); gap:clamp(5px,.7vw,10px);
           padding:0 18px clamp(6px,1vh,16px); }
@@ -84,6 +87,7 @@
   <div id="lines">Линий пока нет</div>
   <div id="progress">0 / 25</div>
   <button class="act" id="reset">Сброс</button>
+  <button class="act dev" id="devseed" style="display:none">🛠 Обновить сид</button>
 </div>
 <main class="grid" id="grid"></main>
 <div id="overlay" class="overlay">
@@ -293,6 +297,59 @@ function toast(text) {
 document.getElementById('reset').addEventListener('click', () => {
   state.crossed.clear(); lastLines = 0; persist(); paint();
 });
+
+// --- dev mode: hold "Сброс" for 10 seconds ---
+(function () {
+  const HOLD_MS = 10000;
+  const btn = document.getElementById('reset');
+  const dev = document.getElementById('devseed');
+  let timer = null, started = 0, raf = null;
+
+  function tick() {
+    const left = Math.max(0, HOLD_MS - (Date.now() - started));
+    btn.textContent = 'Сброс… ' + (left / 1000).toFixed(1) + 'с';
+    if (left <= 0) {
+      stop();
+      dev.style.display = 'inline-block';
+      toast('Режим разработчика: Обновить сид');
+      return;
+    }
+    raf = setTimeout(tick, 100);
+  }
+  function stop() {
+    if (raf) clearTimeout(raf);
+    if (timer) clearTimeout(timer);
+    raf = null; timer = null;
+    btn.textContent = 'Сброс';
+    btn.classList.remove('holding');
+  }
+  function start(ev) {
+    if (ev && ev.button !== undefined && ev.button !== 0) return;
+    started = Date.now();
+    btn.classList.add('holding');
+    tick();
+  }
+  btn.addEventListener('pointerdown', start);
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(e =>
+    btn.addEventListener(e, stop));
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+
+  dev.addEventListener('click', () => {
+    // full developer reset: wipe storage, streak, history and the card
+    try {
+      localStorage.removeItem(KEY);
+      localStorage.removeItem('magicaldota_slots_bingo_v1');
+    } catch (e) {}
+    store = { history: {} };
+    state = { round: currentRound().id, view: [], crossed: new Set(), streak: 0, ready: false };
+    lastLines = 0;
+    grid.innerHTML = '';
+    dev.style.display = 'none';
+    overlay.classList.add('show');
+    updateHeads();
+    toast('Сид обновлён — всё сброшено');
+  });
+})();
 
 document.getElementById('deal').addEventListener('click', dealPersonal);
 
