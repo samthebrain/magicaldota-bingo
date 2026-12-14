@@ -211,16 +211,17 @@ function currentState() {
   const rec = store.history[round.id];
   if (rec && Array.isArray(rec.view) && rec.view.length === Math.min(CARD, POOL.length)) {
     return { round: round.id, view: rec.view, crossed: new Set(rec.crossed || []),
-             streak: rec.streak || 1, sent: !!rec.sent, ready: true };
+             streak: rec.streak || 0, bingo: !!rec.bingo, sent: !!rec.sent, ready: true };
   }
-  return { round: round.id, view: [], crossed: new Set(), streak: 0, sent: false, ready: false };
+  return { round: round.id, view: [], crossed: new Set(), streak: 0, bingo: false,
+           sent: false, ready: false };
 }
 
 function persist() {
   if (!state.ready) return;
   store.history[state.round] = {
     view: state.view, crossed: [...state.crossed], streak: state.streak,
-    sent: !!state.sent, created: Date.now()
+    bingo: !!state.bingo, sent: !!state.sent, created: Date.now()
   };
   saveStore();
 }
@@ -229,13 +230,15 @@ function persist() {
 function dealPersonal() {
   const round = currentRound();
   const prev = store.history[round.id - DAY];
-  let streak = 1;
-  if (prev && prev.streak) streak = prev.streak + 1;
+  // стрик растёт только за собранное БИНГО и тянется только если вчера оно было
+  let streak = 0;
+  if (prev && prev.bingo) streak = prev.streak || 0;
   state = {
     round: round.id,
     view: sampleCard(Math.floor(Math.random() * 4294967295)),
     crossed: new Set(),
     streak: streak,
+    bingo: false,
     sent: false,
     ready: true
   };
@@ -286,6 +289,20 @@ function paint() {
   linesEl.textContent = n === 0 ? 'Линий пока нет' : n + ' ' + plural(n);
   progEl.textContent = state.crossed.size + ' / ' + Math.max(1, state.view.length);
 
+  // БИНГО: закрыты все клетки -> стрик +1 (один раз за раунд)
+  const full = state.ready && state.crossed.size === state.view.length;
+  if (full && !state.bingo) {
+    state.bingo = true;
+    state.streak = (state.streak || 0) + 1;
+    persist();
+  }
+  if (!full && state.bingo) {
+    // сняли клетку после бинго — бинго раунда отменяется, стрик не растёт
+    state.bingo = false;
+    state.streak = Math.max(0, (state.streak || 0) - 1);
+    persist();
+  }
+
   if (n > lastLines) toast(n + ' ' + plural(n) + '!');
   lastLines = n;
 
@@ -302,7 +319,7 @@ function updateHeads() {
                       fmtLeft(r.next - Date.now()) + ')';
   }
   const st = document.getElementById('streak');
-  if (st) st.textContent = state.streak > 0 ? '🔥 стрик: ' + state.streak : '';
+  if (st) st.textContent = state.ready ? '🔥 стрик: ' + (state.streak || 0) : '';
   const dt = document.getElementById('carddate');
   if (dt) dt.textContent = state.ready ? 'карточка на ' + dateLabel(state.round) : '';
 }
@@ -404,12 +421,19 @@ if (sendBtn) {
       const res = await fetch(SUBMIT_URL, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          nick: nick,
-          round: state.round,
-          streak: state.streak,
-          card: state.view.map(i => POOL[i].n)
-        })
+        body: JSON.stringify((() => {
+          const lines = LINES.map(l => l.map(p => state.view[p]))
+            .filter(l => l.every(i => i !== undefined && state.crossed.has(i))).length;
+          return {
+            nick: nick,
+            round: state.round,
+            streak: state.streak,
+            card: state.view.map(i => POOL[i].n),
+            lines: lines,
+            closed: state.crossed.size,
+            bingo: state.crossed.size === state.view.length
+          };
+        })())
       });
       let data = {};
       try { data = await res.json(); } catch (e) {}
