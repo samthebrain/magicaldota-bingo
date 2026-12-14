@@ -59,6 +59,12 @@
                font-size:clamp(18px,2.2vw,32px); font-weight:900; letter-spacing:1px;
                cursor:pointer; box-shadow:0 0 40px rgba(83,252,24,.4); }
   button.big:hover { transform:scale(1.03); }
+  .panel input { width:min(420px, 80vw); padding:12px 14px; border-radius:10px;
+                 border:2px solid var(--edge); background:#15151c; color:#fff;
+                 font-size:clamp(15px,1.4vw,20px); outline:none; }
+  .panel input:focus { border-color:var(--green); }
+  .panel .row { display:flex; gap:12px; justify-content:center; margin-top:18px; flex-wrap:wrap; }
+  .panel .msg { min-height:20px; margin-top:10px; color:#ff9b9b; font-size:14px; }
   .badges { display:flex; gap:12px; margin-top:4px; }
   .badge { color:var(--green); font-weight:700; font-size:clamp(10px,.9vw,14px); }
   #bingo { position:fixed; inset:0; display:none; align-items:center; justify-content:center;
@@ -86,6 +92,7 @@
 <div class="bar">
   <div id="lines">Линий пока нет</div>
   <div id="progress">0 / 25</div>
+  <button class="act" id="sendbtn" style="display:none">📨 Отдать карту</button>
   <button class="act" id="reset">Сброс</button>
   <button class="act dev" id="devseed" style="display:none">🛠 Обновить сид</button>
 </div>
@@ -95,6 +102,18 @@
     <div class="ttl">Сделай свою карту на этот стрим</div>
     <div class="hint">25 случайных слотов из пула · у каждого своя раскладка</div>
     <button id="deal" class="big">🎲 ПЕРЕМЕШАТЬ</button>
+  </div>
+</div>
+<div id="sendbox" class="overlay">
+  <div class="panel">
+    <div class="ttl">Отдать карту</div>
+    <div class="hint">Карта уйдёт в результаты за этот стрим</div>
+    <input id="nick" maxlength="32" placeholder="Твой ник" autocomplete="off">
+    <div class="msg" id="sendmsg"></div>
+    <div class="row">
+      <button id="sendgo" class="big">Отправить</button>
+      <button id="sendcancel" class="act">Отмена</button>
+    </div>
   </div>
 </div>
 <div id="bingo"><div>БИНГО!!!<small>закрыты все 25 слотов</small></div></div>
@@ -192,16 +211,16 @@ function currentState() {
   const rec = store.history[round.id];
   if (rec && Array.isArray(rec.view) && rec.view.length === Math.min(CARD, POOL.length)) {
     return { round: round.id, view: rec.view, crossed: new Set(rec.crossed || []),
-             streak: rec.streak || 1, ready: true };
+             streak: rec.streak || 1, sent: !!rec.sent, ready: true };
   }
-  return { round: round.id, view: [], crossed: new Set(), streak: 0, ready: false };
+  return { round: round.id, view: [], crossed: new Set(), streak: 0, sent: false, ready: false };
 }
 
 function persist() {
   if (!state.ready) return;
   store.history[state.round] = {
     view: state.view, crossed: [...state.crossed], streak: state.streak,
-    created: Date.now()
+    sent: !!state.sent, created: Date.now()
   };
   saveStore();
 }
@@ -217,6 +236,7 @@ function dealPersonal() {
     view: sampleCard(Math.floor(Math.random() * 4294967295)),
     crossed: new Set(),
     streak: streak,
+    sent: false,
     ready: true
   };
   persist();
@@ -270,6 +290,7 @@ function paint() {
   lastLines = n;
 
   bingoEl.classList.toggle('show', state.ready && state.crossed.size === state.view.length);
+  updateSendBtn();
   updateHeads();
 }
 
@@ -349,6 +370,63 @@ document.getElementById('reset').addEventListener('click', () => {
 document.getElementById('deal').addEventListener('click', dealPersonal);
 
 bingoEl.addEventListener('click', () => bingoEl.classList.remove('show'));
+
+// --- отправка карты в результаты (Cloudflare Worker -> GitHub) ---
+const SUBMIT_URL = 'https://bingo-results.stas-15.workers.dev/submit';
+const sendBtn = document.getElementById('sendbtn');
+const sendBox = document.getElementById('sendbox');
+const sendGo = document.getElementById('sendgo');
+const sendCancel = document.getElementById('sendcancel');
+const sendMsg = document.getElementById('sendmsg');
+const nickInput = document.getElementById('nick');
+
+function updateSendBtn() {
+  if (sendBtn) sendBtn.style.display = (state.ready && !state.sent) ? 'inline-block' : 'none';
+}
+
+if (sendBtn) {
+  sendBtn.addEventListener('click', () => {
+    sendMsg.textContent = '';
+    try { nickInput.value = localStorage.getItem('magicaldota_nick') || ''; } catch (e) {}
+    sendBox.classList.add('show');
+    nickInput.focus();
+  });
+  sendCancel.addEventListener('click', () => sendBox.classList.remove('show'));
+  sendGo.addEventListener('click', async () => {
+    const nick = nickInput.value.trim();
+    if (nick.length < 2 || nick.length > 32) {
+      sendMsg.textContent = 'Ник: от 2 до 32 символов';
+      return;
+    }
+    sendGo.disabled = true;
+    sendMsg.textContent = 'Отправляю…';
+    try {
+      const res = await fetch(SUBMIT_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          nick: nick,
+          round: state.round,
+          streak: state.streak,
+          card: state.view.map(i => POOL[i].n)
+        })
+      });
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (!res.ok || !data.ok) throw new Error(data.error || ('ошибка ' + res.status));
+      state.sent = true;
+      persist();
+      try { localStorage.setItem('magicaldota_nick', nick); } catch (e) {}
+      sendBox.classList.remove('show');
+      updateSendBtn();
+      toast('Карта отправлена ✔');
+    } catch (e) {
+      sendMsg.textContent = 'Не вышло: ' + (e && e.message ? e.message : e);
+    } finally {
+      sendGo.disabled = false;
+    }
+  });
+}
 
 if (!state.ready) {
   overlay.classList.add('show');
