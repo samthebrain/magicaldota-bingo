@@ -59,6 +59,7 @@
 const CHANNEL = 'magicaldota';
 const API = 'https://kick.com/api/v2/channels/' + CHANNEL + '/videos';
 const PLAYBACK = 'https://bingo-results.stas-15.workers.dev/playback';
+const STREAM = 'https://bingo-results.stas-15.workers.dev/proxy?url=';
 const MSK = 3 * 3600 * 1000;
 
 function fmtDate(created) {
@@ -129,7 +130,7 @@ async function showPlayer(id) {
     return;
   }
   setMsg('');
-  const src = data.url;
+  const src = STREAM + encodeURIComponent(data.url);
   if (window.Hls && Hls.isSupported()) {
     hls = new Hls({ enableWorker: true, lowLatencyMode: false });
     hls.on(Hls.Events.ERROR, (ev, d) => {
